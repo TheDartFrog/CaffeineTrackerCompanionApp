@@ -1,0 +1,20 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "DartFrog"
+      }
+    ],
+    "Category": "Utilities",
+    "Description": "Quick caffeine & beverage tracker synced with your Google Sheet",
+    "EnabledByDefault": true,
+    "Icon": "contents/images/icon.svg",
+    "Id": "net.dartfrog.caffeine",
+    "License": "MIT",
+    "Name": "The Energy Chart",
+    "Version": "1.0.0",
+    "Website": "https://caffeine.dart-frog.net"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

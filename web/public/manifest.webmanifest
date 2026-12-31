@@ -1,0 +1,19 @@
+{
+  "name": "The Energy Chart",
+  "short_name": "Energy Chart",
+  "description": "Fast caffeine & beverage tracker synced with Google Sheets",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0e1d19",
+  "theme_color": "#10211c",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

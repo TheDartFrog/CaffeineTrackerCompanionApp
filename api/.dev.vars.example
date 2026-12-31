@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local wrangler dev (never commit .dev.vars!)
+APP_API_TOKEN=change-me-to-a-long-random-passphrase
+GOOGLE_SERVICE_ACCOUNT_EMAIL=caffeine-bot@your-project.iam.gserviceaccount.com
+GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
