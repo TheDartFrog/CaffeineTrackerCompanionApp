@@ -512,42 +512,46 @@ export function ArCupEstimator({ open, onClose, onApply }: ArCupEstimatorProps) 
         ref={overlayRef}
         className={`xr-overlay ${arActive ? "xr-overlay-active" : "xr-overlay-hidden"}`}
       >
-        <div className="xr-top-bar">
-          <div className="xr-readout">
-            <strong>{volumeMl} ml</strong>
-            <span>≈ {caffeineMg} mg</span>
-          </div>
-          <div className="xr-top-actions">
-            {arPlaced && (
+        <div className="xr-top-stack">
+          <div className="xr-top-bar">
+            <div className="xr-readout">
+              <strong>{volumeMl} ml</strong>
+              <span>≈ {caffeineMg} mg</span>
+            </div>
+            <div className="xr-top-actions">
+              {arPlaced && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => {
+                    arPlacedRef.current = false;
+                    setArPlaced(false);
+                    if (cupGroupRef.current) cupGroupRef.current.visible = false;
+                  }}
+                >
+                  Reposition
+                </button>
+              )}
               <button
                 type="button"
-                className="btn btn-sm btn-ghost"
-                onClick={() => {
-                  arPlacedRef.current = false;
-                  setArPlaced(false);
-                  if (cupGroupRef.current) cupGroupRef.current.visible = false;
-                }}
+                className="btn btn-sm btn-primary"
+                onClick={() => void stopArSession()}
               >
-                Reposition
+                Done AR
               </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              onClick={() => void stopArSession()}
-            >
-              Done AR
-            </button>
+            </div>
           </div>
+
+          {!arPlaced && (
+            <div className={`xr-hint-pill ${surfaceFound ? "xr-hint-ready" : ""}`}>
+              {surfaceFound
+                ? "Surface locked — tap anywhere to place the 3D cup."
+                : "Move your phone gently over the table beside your cup until the pink ring appears."}
+            </div>
+          )}
         </div>
 
-        {!arPlaced ? (
-          <div className={`xr-hint-pill ${surfaceFound ? "xr-hint-ready" : ""}`}>
-            {surfaceFound
-              ? "Surface locked — tap anywhere to place the 3D cup."
-              : "Move your phone gently over the table beside your cup until the pink ring appears."}
-          </div>
-        ) : (
+        {arPlaced && (
           <div className="xr-controls-sheet">
             <label className="xr-slider">
               <span>Bottom offset (stem): <strong>{dims.bottomOffsetCm.toFixed(1)} cm</strong></span>

@@ -3,17 +3,38 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#10211c" />
+    <!-- Pastel-pink accent for Discord/social link embeds; main.tsx switches to #10211c for live browsers/PWA -->
+    <meta name="theme-color" content="#f6b6cf" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="description" content="The Energy Chart — personal caffeine & beverage tracker companion" />
+    <meta name="description" content="Dart Frog's Caffeinated Drink Tracker — live caffeine & beverage charts, half-life decay curve, and drink history." />
+
+    <!-- Open Graph / Discord Rich Link Embed -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="The Energy Chart" />
+    <meta property="og:url" content="https://caffeine.dart-frog.net/" />
+    <meta property="og:title" content="Dart Frog's Caffeinated Drink Tracker" />
+    <meta property="og:description" content="Live caffeine & beverage log with interactive charts, half-life decay curve, and drink history." />
+    <meta property="og:image" content="https://caffeine.dart-frog.net/embed-cup.gif" />
+    <meta property="og:image:secure_url" content="https://caffeine.dart-frog.net/embed-cup.gif" />
+    <meta property="og:image:type" content="image/gif" />
+    <meta property="og:image:width" content="320" />
+    <meta property="og:image:height" content="320" />
+    <meta property="og:image:alt" content="Looping animated bubbling pastel-pink drink cup" />
+
+    <!-- Card layout: keeps rich website embed with clickable link & animated cup below -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Dart Frog's Caffeinated Drink Tracker" />
+    <meta name="twitter:description" content="Live caffeine & beverage log with interactive charts, half-life decay curve, and drink history." />
+    <meta name="twitter:image" content="https://caffeine.dart-frog.net/embed-cup.gif" />
+
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>The Energy Chart — Caffeine Companion</title>
+    <title>Dart Frog's Caffeinated Drink Tracker — The Energy Chart</title>
   </head>
   <body>
     <div id="root"></div>
