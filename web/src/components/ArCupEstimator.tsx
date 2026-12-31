@@ -8,6 +8,7 @@ import {
   suggestShotCount,
   type CupDimensions,
 } from "../lib/arVolume";
+import { withLegacyXrBaseLayer } from "../lib/webxrCompat";
 import type { DrinkCategory } from "../types";
 
 export interface ArEstimateResult {
@@ -32,6 +33,7 @@ export function ArCupEstimator({ open, onClose, onApply }: ArCupEstimatorProps) 
   const [arStatus, setArStatus] = useState<ArStatus>("checking");
   const [arActive, setArActive] = useState(false);
   const [arPlaced, setArPlaced] = useState(false);
+  const [surfaceFound, setSurfaceFound] = useState(false);
   const [arMessage, setArMessage] = useState<string | null>(null);
 
   const dimsRef = useRef<CupDimensions>(dims);
@@ -82,6 +84,7 @@ export function ArCupEstimator({ open, onClose, onApply }: ArCupEstimatorProps) 
     }
     setArActive(false);
     setArPlaced(false);
+    setSurfaceFound(false);
     arPlacedRef.current = false;
   };
 
@@ -91,15 +94,48 @@ export function ArCupEstimator({ open, onClose, onApply }: ArCupEstimatorProps) 
     }
   }, [open]);
 
+  // Prevent taps on DOM overlay controls/sliders from firing WebXR screen-tap select events
+  useEffect(() => {
+    if (!open) return;
+    const overlayEl = overlayRef.current;
+    if (!overlayEl) return;
+
+    const blockSelectOnUi = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest(".xr-top-bar, .xr-controls-sheet")) {
+        event.preventDefault();
+      }
+    };
+
+    overlayEl.addEventListener("beforexrselect", blockSelectOnUi);
+    return () => {
+      overlayEl.removeEventListener("beforexrselect", blockSelectOnUi);
+    };
+  }, [open]);
+
+  // Ensure active AR sessions terminate cleanly if the estimator unmounts
+  useEffect(() => {
+    return () => {
+      if (sessionRef.current) {
+        void sessionRef.current.end().catch(() => {
+          // already ended
+        });
+      }
+    };
+  }, []);
+
   const startArSession = async () => {
     if (!navigator.xr) return;
     setArMessage(null);
+
+    let session: XRSession | null = null;
+    let cleanupSession: (() => void) | null = null;
 
     try {
       const overlayEl = overlayRef.current;
       const sessionInit: XRSessionInit = {
         requiredFeatures: ["hit-test"],
-        optionalFeatures: ["dom-overlay", "local-floor"],
+        optionalFeatures: ["dom-overlay", "local", "local-floor"],
       };
       if (overlayEl) {
         (sessionInit as XRSessionInit & { domOverlay?: { root: HTMLElement } }).domOverlay = {
@@ -107,34 +143,89 @@ export function ArCupEstimator({ open, onClose, onApply }: ArCupEstimatorProps) 
         };
       }
 
-      const session = await navigator.xr.requestSession("immersive-ar", sessionInit);
+      session = await navigator.xr.requestSession("immersive-ar", sessionInit);
       sessionRef.current = session;
-      setArActive(true);
-      setArPlaced(false);
       arPlacedRef.current = false;
+      setArPlaced(false);
+      setSurfaceFound(false);
 
-      const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+      // Attach WebGL canvas to the DOM before XR setup so Chrome composites the layer reliably
+      const renderer = new THREE.WebGLRenderer({
+        alpha: true,
+        antialias: true,
+        powerPreference: "high-performance",
+      });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setClearColor(0x000000, 0);
       renderer.xr.enabled = true;
       renderer.xr.setReferenceSpaceType("local");
-      await renderer.xr.setSession(session);
+
+      const canvas = renderer.domElement;
+      canvas.className = "xr-webgl-canvas";
+      document.body.appendChild(canvas);
 
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera();
+      scene.background = null;
+
+      // 1 cm near clip plane prevents close-up tabletop cups from clipping out
+      const camera = new THREE.PerspectiveCamera(
+        70,
+        window.innerWidth / Math.max(1, window.innerHeight),
+        0.01,
+        20,
+      );
 
       const hemiLight = new THREE.HemisphereLight(0xffe7f1, 0x1b3a31, 1.4);
       scene.add(hemiLight);
 
-      // Reticle ring on detected table surface
-      const reticleGeo = new THREE.RingGeometry(0.025, 0.036, 36).rotateX(-Math.PI / 2);
-      const reticleMat = new THREE.MeshBasicMaterial({
-        color: 0xf6b6cf,
+      const disposeGroupChildren = (group: THREE.Group) => {
+        while (group.children.length > 0) {
+          const child = group.children.pop()!;
+          child.traverse((node) => {
+            const mesh = node as THREE.Mesh;
+            if (mesh.geometry) mesh.geometry.dispose();
+            const mat = mesh.material;
+            if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+            else if (mat) mat.dispose();
+          });
+        }
+      };
+
+      // High-contrast geometric bullseye reticle (pastel-pink outer + mint inner + white dot)
+      const reticle = new THREE.Group();
+      reticle.visible = false;
+
+      const outerRingGeo = new THREE.RingGeometry(0.03, 0.042, 40).rotateX(-Math.PI / 2);
+      const outerRingMat = new THREE.MeshBasicMaterial({
+        color: 0xff8fb8,
         side: THREE.DoubleSide,
       });
-      const reticle = new THREE.Mesh(reticleGeo, reticleMat);
-      reticle.matrixAutoUpdate = false;
-      reticle.visible = false;
+      const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+      outerRing.position.y = 0.001;
+      outerRing.frustumCulled = false;
+      reticle.add(outerRing);
+
+      const innerRingGeo = new THREE.RingGeometry(0.013, 0.018, 32).rotateX(-Math.PI / 2);
+      const innerRingMat = new THREE.MeshBasicMaterial({
+        color: 0x6fd4b8,
+        side: THREE.DoubleSide,
+      });
+      const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
+      innerRing.position.y = 0.0015;
+      innerRing.frustumCulled = false;
+      reticle.add(innerRing);
+
+      const dotGeo = new THREE.CircleGeometry(0.0045, 20).rotateX(-Math.PI / 2);
+      const dotMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        side: THREE.DoubleSide,
+      });
+      const dot = new THREE.Mesh(dotGeo, dotMat);
+      dot.position.y = 0.002;
+      dot.frustumCulled = false;
+      reticle.add(dot);
+
       scene.add(reticle);
 
       // Holographic geometric 3D cup group
@@ -144,15 +235,7 @@ export function ArCupEstimator({ open, onClose, onApply }: ArCupEstimatorProps) 
       cupGroupRef.current = cupGroup;
 
       const rebuildCupGeometry = () => {
-        while (cupGroup.children.length > 0) {
-          const child = cupGroup.children.pop()!;
-          if ((child as THREE.Mesh).geometry) {
-            (child as THREE.Mesh).geometry.dispose();
-          }
-          const mat = (child as THREE.Mesh).material;
-          if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-          else if (mat) mat.dispose();
-        }
+        disposeGroupChildren(cupGroup);
 
         const d = dimsRef.current;
         const offsetM = d.bottomOffsetCm / 100;
@@ -160,23 +243,20 @@ export function ArCupEstimator({ open, onClose, onApply }: ArCupEstimatorProps) 
         const rTopM = d.topDiameterCm / 200;
         const hM = d.liquidHeightCm / 100;
 
-        // Optional stem + table base disc for stemmed / wine-glass shaped cafe glasses
+        // Optional stem + table base ring for stemmed / wine-glass shaped cafe glasses
         if (offsetM > 0.002) {
-          const footR = Math.max(0.022, rBottomM * 0.85);
-          const footGeo = new THREE.RingGeometry(footR * 0.72, footR, 32).rotateX(-Math.PI / 2);
-          const footMat = new THREE.MeshBasicMaterial({
-            color: 0x6fd4b8,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.85,
-          });
-          cupGroup.add(new THREE.Mesh(footGeo, footMat));
+          const footR = Math.max(0.024, rBottomM * 0.85);
+          const footGeo = new THREE.TorusGeometry(footR, 0.0018, 10, 36).rotateX(Math.PI / 2);
+          const footMat = new THREE.MeshBasicMaterial({ color: 0x6fd4b8 });
+          const footMesh = new THREE.Mesh(footGeo, footMat);
+          footMesh.position.y = 0.0018;
+          cupGroup.add(footMesh);
 
-          const stemGeo = new THREE.CylinderGeometry(0.004, 0.005, offsetM, 14);
+          const stemGeo = new THREE.CylinderGeometry(0.0045, 0.0055, offsetM, 16);
           const stemMat = new THREE.MeshBasicMaterial({
             color: 0x6fd4b8,
             transparent: true,
-            opacity: 0.75,
+            opacity: 0.85,
           });
           const stemMesh = new THREE.Mesh(stemGeo, stemMat);
           stemMesh.position.y = offsetM / 2;
@@ -184,11 +264,11 @@ export function ArCupEstimator({ open, onClose, onApply }: ArCupEstimatorProps) 
         }
 
         // Translucent liquid frustum
-        const cylGeo = new THREE.CylinderGeometry(rTopM, rBottomM, hM, 36, 1, false);
+        const cylGeo = new THREE.CylinderGeometry(rTopM, rBottomM, hM, 40, 1, false);
         const cylMat = new THREE.MeshBasicMaterial({
           color: 0xf6b6cf,
           transparent: true,
-          opacity: 0.34,
+          opacity: 0.4,
           side: THREE.DoubleSide,
           depthWrite: false,
         });
@@ -196,101 +276,170 @@ export function ArCupEstimator({ open, onClose, onApply }: ArCupEstimatorProps) 
         cylMesh.position.y = offsetM + hM / 2;
         cupGroup.add(cylMesh);
 
-        // Crisp geometric wireframe edges
-        const edgesGeo = new THREE.EdgesGeometry(cylGeo, 20);
-        const edgesMat = new THREE.LineBasicMaterial({ color: 0xffd8e8 });
-        const edges = new THREE.LineSegments(edgesGeo, edgesMat);
-        edges.position.y = offsetM + hM / 2;
-        cupGroup.add(edges);
-
-        // Top meniscus ring & bottom liquid ring for easy visual alignment
-        const topRingGeo = new THREE.RingGeometry(
-          Math.max(0.002, rTopM - 0.0025),
-          rTopM + 0.001,
-          40,
-        ).rotateX(-Math.PI / 2);
-        const topRingMat = new THREE.MeshBasicMaterial({
-          color: 0xffe6f0,
-          side: THREE.DoubleSide,
-        });
+        // Real-thickness geometric torus hoops (far clearer than 1px WebGL lines on high-DPI phones)
+        const topRingGeo = new THREE.TorusGeometry(rTopM, 0.002, 10, 48).rotateX(Math.PI / 2);
+        const topRingMat = new THREE.MeshBasicMaterial({ color: 0xffe6f0 });
         const topRing = new THREE.Mesh(topRingGeo, topRingMat);
         topRing.position.y = offsetM + hM;
         cupGroup.add(topRing);
 
-        const botRingGeo = new THREE.RingGeometry(
-          Math.max(0.002, rBottomM - 0.0025),
-          rBottomM + 0.001,
+        const midRingGeo = new THREE.TorusGeometry(
+          (rBottomM + rTopM) / 2,
+          0.0012,
+          8,
           40,
-        ).rotateX(-Math.PI / 2);
-        const botRingMat = new THREE.MeshBasicMaterial({
-          color: 0x6fd4b8,
-          side: THREE.DoubleSide,
+        ).rotateX(Math.PI / 2);
+        const midRingMat = new THREE.MeshBasicMaterial({
+          color: 0xffb3d1,
+          transparent: true,
+          opacity: 0.85,
         });
+        const midRing = new THREE.Mesh(midRingGeo, midRingMat);
+        midRing.position.y = offsetM + hM / 2;
+        cupGroup.add(midRing);
+
+        const botRingGeo = new THREE.TorusGeometry(rBottomM, 0.002, 10, 48).rotateX(Math.PI / 2);
+        const botRingMat = new THREE.MeshBasicMaterial({ color: 0x6fd4b8 });
         const botRing = new THREE.Mesh(botRingGeo, botRingMat);
         botRing.position.y = offsetM;
         cupGroup.add(botRing);
+
+        // Four vertical silhouette ribs along the cup wall for crisp edge alignment
+        const dr = rTopM - rBottomM;
+        const ribLen = Math.hypot(dr, hM);
+        const rMid = (rBottomM + rTopM) / 2;
+        const tilt = Math.atan2(dr, hM);
+        for (let i = 0; i < 4; i++) {
+          const pivot = new THREE.Group();
+          pivot.rotation.y = (i * Math.PI) / 2;
+          const ribGeo = new THREE.CylinderGeometry(0.0015, 0.0015, ribLen, 8);
+          const ribMat = new THREE.MeshBasicMaterial({ color: 0xffd8e8 });
+          const rib = new THREE.Mesh(ribGeo, ribMat);
+          rib.position.set(rMid, offsetM + hM / 2, 0);
+          rib.rotation.z = -tilt;
+          pivot.add(rib);
+          cupGroup.add(pivot);
+        }
+
+        cupGroup.traverse((node) => {
+          node.frustumCulled = false;
+        });
       };
 
       rebuildCupMeshRef.current = rebuildCupGeometry;
       rebuildCupGeometry();
 
-      // Tap anywhere on the XR canvas to anchor the holographic cup onto the reticle
-      const controller = renderer.xr.getController(0);
-      controller.addEventListener("select", () => {
+      let hitTestSource: XRHitTestSource | null = null;
+      let sessionEnded = false;
+      let cleanedUp = false;
+      let lastSurfaceFound = false;
+
+      // Tap anywhere on the live AR view to anchor the holographic cup onto the reticle
+      const onSelect = () => {
         if (reticle.visible && !arPlacedRef.current) {
-          cupGroup.position.setFromMatrixPosition(reticle.matrix);
+          cupGroup.position.copy(reticle.position);
           cupGroup.visible = true;
           reticle.visible = false;
           arPlacedRef.current = true;
           setArPlaced(true);
         }
-      });
-      scene.add(controller);
+      };
+      session.addEventListener("select", onSelect);
 
-      let hitTestSource: XRHitTestSource | null = null;
-      let hitTestRequested = false;
-
-      session.addEventListener("end", () => {
+      cleanupSession = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        sessionEnded = true;
+        if (hitTestSource) {
+          try {
+            hitTestSource.cancel();
+          } catch {
+            // already cancelled
+          }
+          hitTestSource = null;
+        }
+        session?.removeEventListener("select", onSelect);
         renderer.setAnimationLoop(null);
+        disposeGroupChildren(reticle);
+        disposeGroupChildren(cupGroup);
         renderer.dispose();
+        if (canvas.parentNode) {
+          canvas.parentNode.removeChild(canvas);
+        }
         sessionRef.current = null;
         cupGroupRef.current = null;
         rebuildCupMeshRef.current = null;
         setArActive(false);
         setArPlaced(false);
+        setSurfaceFound(false);
         arPlacedRef.current = false;
-      });
+      };
 
-      renderer.setAnimationLoop((_timestamp, frame) => {
+      session.addEventListener("end", cleanupSession);
+
+      // Register the XR animation loop BEFORE setSession so initial XR frames render immediately
+      // and WebGLRenderer cleanly pauses its non-XR window.requestAnimationFrame loop.
+      renderer.setAnimationLoop((timestamp, frame) => {
         if (!frame) return;
         const referenceSpace = renderer.xr.getReferenceSpace();
-        if (!referenceSpace) return;
 
-        if (!hitTestRequested) {
-          hitTestRequested = true;
-          session.requestReferenceSpace("viewer").then((viewerSpace) => {
-            session.requestHitTestSource?.({ space: viewerSpace })?.then((source) => {
-              hitTestSource = source;
-            });
-          });
-        }
-
-        if (hitTestSource && !arPlacedRef.current) {
+        if (referenceSpace && hitTestSource && !arPlacedRef.current) {
           const hits = frame.getHitTestResults(hitTestSource);
           if (hits.length > 0) {
             const pose = hits[0].getPose(referenceSpace);
             if (pose) {
+              const p = pose.transform.position;
+              const o = pose.transform.orientation;
+              reticle.position.set(p.x, p.y, p.z);
+              reticle.quaternion.set(o.x, o.y, o.z, o.w);
+              reticle.scale.setScalar(1 + 0.06 * Math.sin(timestamp * 0.006));
               reticle.visible = true;
-              reticle.matrix.fromArray(pose.transform.matrix);
+              if (!lastSurfaceFound) {
+                lastSurfaceFound = true;
+                setSurfaceFound(true);
+              }
             }
           } else {
             reticle.visible = false;
+            if (lastSurfaceFound) {
+              lastSurfaceFound = false;
+              setSurfaceFound(false);
+            }
           }
         }
 
         renderer.render(scene, camera);
       });
+
+      // Force classic XRWebGLLayer (baseLayer) so Chrome Android's broken XRProjectionLayer
+      // compositing bug does not make the 3D reticle and cup render invisible.
+      const activeSession = session;
+      await withLegacyXrBaseLayer(() => renderer.xr.setSession(activeSession));
+      setArActive(true);
+
+      // Start hit-test raycasting from the device viewer pose
+      activeSession
+        .requestReferenceSpace("viewer")
+        .then((viewerSpace) => activeSession.requestHitTestSource?.({ space: viewerSpace }))
+        .then((source) => {
+          if (sessionEnded) {
+            source?.cancel?.();
+            return;
+          }
+          hitTestSource = source ?? null;
+        })
+        .catch(() => {
+          // Viewer hit-test unavailable
+        });
     } catch (err) {
+      cleanupSession?.();
+      if (session) {
+        try {
+          await session.end();
+        } catch {
+          // already ended
+        }
+      }
       setArActive(false);
       setArMessage(
         err instanceof Error
@@ -393,8 +542,10 @@ export function ArCupEstimator({ open, onClose, onApply }: ArCupEstimatorProps) 
         </div>
 
         {!arPlaced ? (
-          <div className="xr-hint-pill">
-            Point at the table beside your cup until the pink ring appears, then tap to place the 3D cup.
+          <div className={`xr-hint-pill ${surfaceFound ? "xr-hint-ready" : ""}`}>
+            {surfaceFound
+              ? "Surface locked — tap anywhere to place the 3D cup."
+              : "Move your phone gently over the table beside your cup until the pink ring appears."}
           </div>
         ) : (
           <div className="xr-controls-sheet">

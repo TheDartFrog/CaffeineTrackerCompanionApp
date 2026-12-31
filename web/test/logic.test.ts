@@ -6,6 +6,7 @@ import {
 } from "../src/lib/arVolume";
 import { computeActiveCaffeineCurve, computeSummaryStats, pickClosestYear } from "../src/lib/analytics";
 import { nudgeDateTime, quantizeToFiveMinutes } from "../src/lib/time";
+import { withLegacyXrBaseLayer } from "../src/lib/webxrCompat";
 import type { DrinkEntry } from "../src/types";
 
 describe("web core utilities", () => {
@@ -99,5 +100,60 @@ describe("web core utilities", () => {
     expect(pickClosestYear([2026, 2027], 2028)).toBe(2027);
     expect(pickClosestYear([2025, 2027], 2026)).toBe(2025);
     expect(pickClosestYear([], 2026)).toBeNull();
+  });
+
+  it("hides XRWebGLBinding.prototype.createProjectionLayer during setSession and restores it", async () => {
+    const g = globalThis as Record<string, unknown>;
+    const previous = Object.getOwnPropertyDescriptor(g, "XRWebGLBinding");
+
+    try {
+      class MockXRWebGLBinding {
+        createProjectionLayer() {
+          return "proj-layer";
+        }
+      }
+      g.XRWebGLBinding = MockXRWebGLBinding;
+
+      let sawLayersInside = true;
+      const result = await withLegacyXrBaseLayer(async () => {
+        const Ctor = g.XRWebGLBinding as typeof MockXRWebGLBinding | undefined;
+        sawLayersInside = Boolean(Ctor?.prototype && "createProjectionLayer" in Ctor.prototype);
+        return "base-layer-ready";
+      });
+
+      expect(result).toBe("base-layer-ready");
+      expect(sawLayersInside).toBe(false);
+      expect("createProjectionLayer" in MockXRWebGLBinding.prototype).toBe(true);
+
+      // Restores even if the wrapped call throws
+      await expect(
+        withLegacyXrBaseLayer(async () => {
+          throw new Error("boom");
+        }),
+      ).rejects.toThrow("boom");
+      expect("createProjectionLayer" in MockXRWebGLBinding.prototype).toBe(true);
+
+      // Falls back to masking globalThis.XRWebGLBinding if prototype property is non-configurable
+      class LockedXRWebGLBinding {}
+      Object.defineProperty(LockedXRWebGLBinding.prototype, "createProjectionLayer", {
+        value: () => "locked",
+        configurable: false,
+      });
+      g.XRWebGLBinding = LockedXRWebGLBinding;
+
+      let sawGlobalInside = true;
+      await withLegacyXrBaseLayer(async () => {
+        sawGlobalInside = typeof g.XRWebGLBinding !== "undefined";
+      });
+
+      expect(sawGlobalInside).toBe(false);
+      expect(g.XRWebGLBinding).toBe(LockedXRWebGLBinding);
+    } finally {
+      if (previous) {
+        Object.defineProperty(g, "XRWebGLBinding", previous);
+      } else {
+        delete g.XRWebGLBinding;
+      }
+    }
   });
 });

@@ -1563,6 +1563,20 @@ select {
 }
 
 /* WebXR Live DOM Overlay */
+.xr-webgl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 90;
+  background: transparent;
+}
+
+.xr-overlay:xr-overlay {
+  background: transparent;
+}
+
 .xr-overlay-hidden {
   display: none;
 }
@@ -1579,8 +1593,7 @@ select {
 }
 
 .xr-top-bar,
-.xr-controls-sheet,
-.xr-hint-pill {
+.xr-controls-sheet {
   pointer-events: auto;
 }
 
@@ -1624,6 +1637,12 @@ select {
   text-align: center;
   font-size: 0.9rem;
   margin-bottom: 16px;
+  pointer-events: none;
+}
+
+.xr-hint-pill.xr-hint-ready {
+  border-color: rgba(111, 212, 184, 0.72);
+  color: var(--mint);
 }
 
 .xr-controls-sheet {
