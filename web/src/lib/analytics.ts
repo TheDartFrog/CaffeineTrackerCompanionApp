@@ -8,6 +8,30 @@ export interface DateBounds {
   endIso: string;
 }
 
+/**
+ * Picks `currentYear` if available in `years`, otherwise the closest year
+ * (preferring the most recent past year on an exact tie).
+ */
+export function pickClosestYear(
+  years: number[],
+  currentYear: number = new Date().getFullYear(),
+): number | null {
+  if (years.length === 0) return null;
+  if (years.includes(currentYear)) return currentYear;
+
+  let best = years[0];
+  let bestDist = Math.abs(best - currentYear);
+  for (let i = 1; i < years.length; i++) {
+    const y = years[i];
+    const dist = Math.abs(y - currentYear);
+    if (dist < bestDist || (dist === bestDist && y < currentYear && best > currentYear)) {
+      best = y;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
 export function resolveDateBounds(
   entries: DrinkEntry[],
   preset: RangePreset,

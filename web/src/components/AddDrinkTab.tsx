@@ -28,6 +28,13 @@ interface AddDrinkTabProps {
   onDiscardPending: (localId: string) => Promise<void>;
 }
 
+interface BrandGroup {
+  brandKey: string;
+  brand: string;
+  totalCount: number;
+  drinks: DrinkCatalogItem[];
+}
+
 const CATEGORIES: DrinkCategory[] = ["Coffee", "Energy Drink", "Other"];
 
 function numToStr(val: number | null | undefined): string {
@@ -58,9 +65,12 @@ export function AddDrinkTab({
   const [time, setTime] = useState(initialClock.time);
   const [isTimeLive, setIsTimeLive] = useState(true);
 
+  // Two-step preset selection: Brand first -> Drink/Flavour from that brand
+  const [selectedBrandKey, setSelectedBrandKey] = useState<string>("");
   const [selectedDrinkKey, setSelectedDrinkKey] = useState<string>("");
+  const [openDropdown, setOpenDropdown] = useState<"brand" | "drink" | null>(null);
+  const [brandSearch, setBrandSearch] = useState("");
   const [drinkSearch, setDrinkSearch] = useState("");
-  const [dropdownOpen, setDropdownOpen] = useState(false);
 
   const [brand, setBrand] = useState("");
   const [flavour, setFlavour] = useState("");
@@ -83,7 +93,7 @@ export function AddDrinkTab({
   const [arOpen, setArOpen] = useState(false);
 
   const userTouchedDrinkRef = useRef(false);
-  const comboRef = useRef<HTMLDivElement | null>(null);
+  const pickersRef = useRef<HTMLDivElement | null>(null);
 
   // Live-ticking quantized 5-minute clock whenever the user hasn't manually overridden it
   useEffect(() => {
@@ -98,11 +108,40 @@ export function AddDrinkTab({
     return () => window.clearInterval(id);
   }, [isTimeLive]);
 
+  // Group saved catalog by Brand, sorted by total usage count
+  const brandGroups = useMemo<BrandGroup[]>(() => {
+    const map = new Map<string, BrandGroup>();
+    for (const item of catalog) {
+      const bKey = item.brand.toLowerCase();
+      const existing = map.get(bKey);
+      if (existing) {
+        existing.totalCount += item.count;
+        existing.drinks.push(item);
+      } else {
+        map.set(bKey, {
+          brandKey: bKey,
+          brand: item.brand,
+          totalCount: item.count,
+          drinks: [item],
+        });
+      }
+    }
+    const list = Array.from(map.values());
+    for (const group of list) {
+      group.drinks.sort((a, b) =>
+        b.count !== a.count ? b.count - a.count : b.lastUsed.localeCompare(a.lastUsed),
+      );
+    }
+    return list.sort((a, b) => b.totalCount - a.totalCount);
+  }, [catalog]);
+
   // Default drink = whatever the last logged entry was (once loaded, unless user already edited)
   useEffect(() => {
     if (!lastEntry || userTouchedDrinkRef.current) return;
-    const key = `${lastEntry.brand.toLowerCase()}|||${lastEntry.flavour.toLowerCase()}`;
-    setSelectedDrinkKey(key);
+    const bKey = lastEntry.brand.toLowerCase();
+    const dKey = `${bKey}|||${lastEntry.flavour.toLowerCase()}`;
+    setSelectedBrandKey(bKey);
+    setSelectedDrinkKey(dKey);
     setBrand(lastEntry.brand);
     setFlavour(lastEntry.flavour);
     setSugar(numToStr(lastEntry.sugar));
@@ -117,11 +156,11 @@ export function AddDrinkTab({
     setScale(1);
   }, [lastEntry]);
 
-  // Close drink dropdown on outside click
+  // Close dropdown popovers on outside click
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
-      if (comboRef.current && !comboRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
+      if (pickersRef.current && !pickersRef.current.contains(e.target as Node)) {
+        setOpenDropdown(null);
       }
     };
     document.addEventListener("mousedown", onDocClick);
@@ -130,19 +169,38 @@ export function AddDrinkTab({
 
   const topPicks = useMemo(() => catalog.slice(0, 6), [catalog]);
 
-  const filteredCatalog = useMemo(() => {
+  const activeBrandGroup = useMemo(
+    () =>
+      selectedBrandKey && selectedBrandKey !== "__new__"
+        ? brandGroups.find((g) => g.brandKey === selectedBrandKey) ?? null
+        : null,
+    [brandGroups, selectedBrandKey],
+  );
+
+  const filteredBrands = useMemo(() => {
+    const q = brandSearch.trim().toLowerCase();
+    if (!q) return brandGroups;
+    return brandGroups.filter(
+      (g) =>
+        g.brand.toLowerCase().includes(q) ||
+        g.drinks.some((d) => d.flavour.toLowerCase().includes(q)),
+    );
+  }, [brandGroups, brandSearch]);
+
+  const filteredBrandDrinks = useMemo(() => {
+    const list = activeBrandGroup?.drinks ?? [];
     const q = drinkSearch.trim().toLowerCase();
-    if (!q) return catalog;
-    return catalog.filter(
+    if (!q) return list;
+    return list.filter(
       (d) =>
-        d.brand.toLowerCase().includes(q) ||
         d.flavour.toLowerCase().includes(q) ||
         d.category.toLowerCase().includes(q),
     );
-  }, [catalog, drinkSearch]);
+  }, [activeBrandGroup, drinkSearch]);
 
   const applyCatalogDrink = (item: DrinkCatalogItem) => {
     userTouchedDrinkRef.current = true;
+    setSelectedBrandKey(item.brand.toLowerCase());
     setSelectedDrinkKey(item.key);
     setBrand(item.brand);
     setFlavour(item.flavour);
@@ -156,12 +214,43 @@ export function AddDrinkTab({
       volume: item.volume,
     });
     setScale(1);
-    setDropdownOpen(false);
+    setOpenDropdown(null);
+    setBrandSearch("");
     setDrinkSearch("");
   };
 
-  const startNewDrink = () => {
+  const selectBrandGroup = (group: BrandGroup) => {
     userTouchedDrinkRef.current = true;
+    setSelectedBrandKey(group.brandKey);
+    setBrand(group.brand);
+    setBrandSearch("");
+    setDrinkSearch("");
+
+    // Auto-select this brand's most frequent drink so fields fill right away;
+    // user can immediately switch via Dropdown 2 if they want a different flavour.
+    const topDrink = group.drinks[0];
+    if (topDrink) {
+      setSelectedDrinkKey(topDrink.key);
+      setFlavour(topDrink.flavour);
+      setSugar(numToStr(topDrink.sugar));
+      setCaffeine(numToStr(topDrink.caffeine));
+      setVolume(numToStr(topDrink.volume));
+      setCategory(topDrink.category);
+      setBaseSpecs({
+        sugar: topDrink.sugar,
+        caffeine: topDrink.caffeine,
+        volume: topDrink.volume,
+      });
+      setScale(1);
+    }
+
+    // If this brand has multiple flavours, open the Drink dropdown smoothly right away
+    setOpenDropdown(group.drinks.length > 1 ? "drink" : null);
+  };
+
+  const startNewBrand = () => {
+    userTouchedDrinkRef.current = true;
+    setSelectedBrandKey("__new__");
     setSelectedDrinkKey("__new__");
     setBrand("");
     setFlavour("");
@@ -170,7 +259,21 @@ export function AddDrinkTab({
     setVolume("");
     setBaseSpecs(null);
     setScale(1);
-    setDropdownOpen(false);
+    setOpenDropdown(null);
+    setBrandSearch("");
+    setDrinkSearch("");
+  };
+
+  const startNewFlavourForBrand = () => {
+    userTouchedDrinkRef.current = true;
+    setSelectedDrinkKey("__new__");
+    setFlavour("");
+    setSugar("0");
+    setCaffeine("");
+    setVolume("");
+    setBaseSpecs(null);
+    setScale(1);
+    setOpenDropdown(null);
     setDrinkSearch("");
   };
 
@@ -217,7 +320,7 @@ export function AddDrinkTab({
       setOutcome({
         kind: "error",
         title: "Missing Brand",
-        detail: "Please enter a drink brand (or pick a previous drink).",
+        detail: "Please enter a drink brand (or pick a previous brand).",
       });
       return;
     }
@@ -249,12 +352,21 @@ export function AddDrinkTab({
     }
   };
 
-  const selectedLabel =
-    selectedDrinkKey === "__new__"
-      ? "New custom drink..."
-      : brand
-        ? `${brand}${flavour ? ` — ${flavour}` : ""}`
-        : "Select a previously used drink...";
+  const brandTriggerLabel =
+    selectedBrandKey === "__new__"
+      ? "New custom brand..."
+      : activeBrandGroup
+        ? activeBrandGroup.brand
+        : brand || "Select a brand...";
+
+  const drinkDropdownUnlocked = Boolean(activeBrandGroup);
+  const drinkTriggerLabel = !drinkDropdownUnlocked
+    ? selectedBrandKey === "__new__"
+      ? "Enter custom flavour below"
+      : "Pick a brand first..."
+    : selectedDrinkKey === "__new__"
+      ? `New ${activeBrandGroup!.brand} drink...`
+      : flavour || "(Standard / no flavour)";
 
   return (
     <div className="tab-container">
@@ -365,71 +477,152 @@ export function AddDrinkTab({
           </div>
         )}
 
-        {/* Searchable Drink Dropdown */}
-        <div className="section-block" ref={comboRef}>
-          <div className="label-row">
-            <span className="mini-label">Drink Preset ({catalog.length} saved)</span>
-            <button type="button" className="text-link" onClick={startNewDrink}>
-              + New drink
+        {/* Two-Step Preset Selectors: Brand -> Drink/Flavour */}
+        <div className="two-col" ref={pickersRef}>
+          {/* Step 1: Brand Dropdown */}
+          <div className="section-block">
+            <div className="label-row">
+              <span className="mini-label">1. Brand ({brandGroups.length})</span>
+              <button type="button" className="text-link" onClick={startNewBrand}>
+                + New
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="combo-trigger"
+              onClick={() =>
+                setOpenDropdown((curr) => (curr === "brand" ? null : "brand"))
+              }
+              aria-expanded={openDropdown === "brand"}
+            >
+              <span className="combo-value">{brandTriggerLabel}</span>
+              <span className="combo-caret">▾</span>
             </button>
+
+            {openDropdown === "brand" && (
+              <div className="combo-popover">
+                <input
+                  type="search"
+                  className="combo-search"
+                  placeholder="Search brands..."
+                  value={brandSearch}
+                  onChange={(e) => setBrandSearch(e.target.value)}
+                  autoFocus
+                />
+                <div className="combo-list">
+                  <button
+                    type="button"
+                    className="combo-option combo-option-new"
+                    onClick={startNewBrand}
+                  >
+                    <strong>+ Enter a brand new drink</strong>
+                    <span>Clear brand & flavour fields</span>
+                  </button>
+                  {filteredBrands.map((g) => (
+                    <button
+                      key={g.brandKey}
+                      type="button"
+                      className={`combo-option ${selectedBrandKey === g.brandKey ? "selected" : ""}`}
+                      onClick={() => selectBrandGroup(g)}
+                    >
+                      <div className="combo-option-main">
+                        <strong>{g.brand}</strong>
+                      </div>
+                      <div className="combo-option-meta">
+                        <span>
+                          {g.drinks.length} {g.drinks.length === 1 ? "drink" : "drinks"}
+                        </span>
+                        <span className="combo-count">×{g.totalCount}</span>
+                      </div>
+                    </button>
+                  ))}
+                  {filteredBrands.length === 0 && (
+                    <div className="combo-empty">No matching brands.</div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
-          <button
-            type="button"
-            className="combo-trigger"
-            onClick={() => setDropdownOpen((o) => !o)}
-            aria-expanded={dropdownOpen}
-          >
-            <span className="combo-value">{selectedLabel}</span>
-            <span className="combo-caret">▾</span>
-          </button>
-
-          {dropdownOpen && (
-            <div className="combo-popover">
-              <input
-                type="search"
-                className="combo-search"
-                placeholder="Search brand, flavour, or category..."
-                value={drinkSearch}
-                onChange={(e) => setDrinkSearch(e.target.value)}
-                autoFocus
-              />
-              <div className="combo-list">
+          {/* Step 2: Drink / Flavour Dropdown (unlocked after choosing a saved brand) */}
+          <div className="section-block">
+            <div className="label-row">
+              <span className="mini-label">
+                2. Drink {activeBrandGroup ? `(${activeBrandGroup.drinks.length})` : ""}
+              </span>
+              {activeBrandGroup && (
                 <button
                   type="button"
-                  className="combo-option combo-option-new"
-                  onClick={startNewDrink}
+                  className="text-link"
+                  onClick={startNewFlavourForBrand}
                 >
-                  <strong>+ Enter a brand new drink</strong>
-                  <span>Clear fields to type custom brand & flavour</span>
+                  + New flavour
                 </button>
-                {filteredCatalog.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className={`combo-option ${selectedDrinkKey === item.key ? "selected" : ""}`}
-                    onClick={() => applyCatalogDrink(item)}
-                  >
-                    <div className="combo-option-main">
-                      <strong>{item.brand}</strong>
-                      {item.flavour && <span className="combo-flavour"> — {item.flavour}</span>}
-                    </div>
-                    <div className="combo-option-meta">
-                      <span>{item.caffeine ?? "N/A"} mg</span>
-                      <span>{item.volume ?? "N/A"} ml</span>
-                      <span className={`cat-pill cat-${item.category.replace(/\s+/g, "-").toLowerCase()}`}>
-                        {item.category}
-                      </span>
-                      <span className="combo-count">×{item.count}</span>
-                    </div>
-                  </button>
-                ))}
-                {filteredCatalog.length === 0 && (
-                  <div className="combo-empty">No matching drinks — click &ldquo;+ Enter a brand new drink&rdquo; above.</div>
-                )}
-              </div>
+              )}
             </div>
-          )}
+
+            <button
+              type="button"
+              className={`combo-trigger ${!drinkDropdownUnlocked ? "combo-trigger-disabled" : ""}`}
+              disabled={!drinkDropdownUnlocked}
+              onClick={() =>
+                setOpenDropdown((curr) => (curr === "drink" ? null : "drink"))
+              }
+              aria-expanded={openDropdown === "drink"}
+            >
+              <span className="combo-value">{drinkTriggerLabel}</span>
+              <span className="combo-caret">▾</span>
+            </button>
+
+            {openDropdown === "drink" && activeBrandGroup && (
+              <div className="combo-popover">
+                {activeBrandGroup.drinks.length > 5 && (
+                  <input
+                    type="search"
+                    className="combo-search"
+                    placeholder={`Filter ${activeBrandGroup.brand} flavours...`}
+                    value={drinkSearch}
+                    onChange={(e) => setDrinkSearch(e.target.value)}
+                    autoFocus
+                  />
+                )}
+                <div className="combo-list">
+                  <button
+                    type="button"
+                    className="combo-option combo-option-new"
+                    onClick={startNewFlavourForBrand}
+                  >
+                    <strong>+ New {activeBrandGroup.brand} flavour</strong>
+                    <span>Keep brand, enter custom flavour & specs</span>
+                  </button>
+                  {filteredBrandDrinks.map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      className={`combo-option ${selectedDrinkKey === item.key ? "selected" : ""}`}
+                      onClick={() => applyCatalogDrink(item)}
+                    >
+                      <div className="combo-option-main">
+                        <strong>{item.flavour || "(Standard)"}</strong>
+                      </div>
+                      <div className="combo-option-meta">
+                        <span>{item.caffeine ?? "N/A"} mg</span>
+                        <span>{item.volume ?? "N/A"} ml</span>
+                        <span className={`cat-pill cat-${item.category.replace(/\s+/g, "-").toLowerCase()}`}>
+                          {item.category}
+                        </span>
+                        <span className="combo-count">×{item.count}</span>
+                      </div>
+                    </button>
+                  ))}
+                  {filteredBrandDrinks.length === 0 && (
+                    <div className="combo-empty">No matching flavours for this brand.</div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Date & Live-Ticking Quantized 5-Min Time */}
@@ -516,7 +709,7 @@ export function AddDrinkTab({
           </div>
         </div>
 
-        {/* Brand & Flavour */}
+        {/* Brand & Flavour editable fields */}
         <div className="two-col">
           <label className="field-label">
             <span>Brand</span>
@@ -526,6 +719,10 @@ export function AddDrinkTab({
               onChange={(e) => {
                 userTouchedDrinkRef.current = true;
                 setBrand(e.target.value);
+                const match = brandGroups.find(
+                  (g) => g.brandKey === e.target.value.trim().toLowerCase(),
+                );
+                setSelectedBrandKey(match ? match.brandKey : "__new__");
               }}
               placeholder="e.g. Monster, Jacobs, Cafe name"
               required

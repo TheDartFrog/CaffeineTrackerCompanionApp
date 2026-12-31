@@ -4,7 +4,7 @@ import {
   calculateCupVolumeMl,
   estimateCaffeineMg,
 } from "../src/lib/arVolume";
-import { computeActiveCaffeineCurve, computeSummaryStats } from "../src/lib/analytics";
+import { computeActiveCaffeineCurve, computeSummaryStats, pickClosestYear } from "../src/lib/analytics";
 import { nudgeDateTime, quantizeToFiveMinutes } from "../src/lib/time";
 import type { DrinkEntry } from "../src/types";
 
@@ -91,5 +91,13 @@ describe("web core utilities", () => {
     // Exactly 5 hours after 160 mg => ~80 mg active
     const decay = computeActiveCaffeineCurve(entries, new Date(2026, 11, 30, 15, 0, 0), 5);
     expect(decay.currentMg).toBe(80);
+  });
+
+  it("picks current year if present or closest available year otherwise", () => {
+    expect(pickClosestYear([2026, 2027], 2026)).toBe(2026);
+    expect(pickClosestYear([2026, 2027], 2027)).toBe(2027);
+    expect(pickClosestYear([2026, 2027], 2028)).toBe(2027);
+    expect(pickClosestYear([2025, 2027], 2026)).toBe(2025);
+    expect(pickClosestYear([], 2026)).toBeNull();
   });
 });

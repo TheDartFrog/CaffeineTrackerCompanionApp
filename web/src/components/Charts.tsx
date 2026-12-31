@@ -59,13 +59,17 @@ export function StackedBarChart({
         </div>
       </div>
 
-      {active && (
-        <div className="chart-tooltip-bar">
-          <strong>{active.label}:</strong> {active.coffee + active.energy + active.other} total (
-          {active.coffee} coffee · {active.energy} energy · {active.other} other ·{" "}
-          {Math.round(active.caffeineMg)} mg)
-        </div>
-      )}
+      <div className={`chart-tooltip-bar ${active ? "active" : "idle"}`}>
+        {active ? (
+          <>
+            <strong>{active.label}:</strong> {active.coffee + active.energy + active.other} total (
+            {active.coffee} coffee · {active.energy} energy · {active.other} other ·{" "}
+            {Math.round(active.caffeineMg)} mg)
+          </>
+        ) : (
+          <span>Hover or tap a bar to inspect exact counts</span>
+        )}
+      </div>
 
       {buckets.length === 0 ? (
         <div className="empty-chart">No entries in selected range.</div>
@@ -307,14 +311,18 @@ export function AreaLineChart({
         )}
       </div>
 
-      {active && (
-        <div className="chart-tooltip-bar">
-          <strong>{active.label}:</strong> {Math.round(active.value)} {unit}
-          {active.secondary !== undefined && secondaryLabel
-            ? ` · ${secondaryLabel}: ${Math.round(active.secondary)} ${unit}`
-            : ""}
-        </div>
-      )}
+      <div className={`chart-tooltip-bar ${active ? "active" : "idle"}`}>
+        {active ? (
+          <>
+            <strong>{active.label}:</strong> {Math.round(active.value)} {unit}
+            {active.secondary !== undefined && secondaryLabel
+              ? ` · ${secondaryLabel}: ${Math.round(active.secondary)} ${unit}`
+              : ""}
+          </>
+        ) : (
+          <span>Hover or tap the chart to inspect exact {unit}</span>
+        )}
+      </div>
 
       {points.length === 0 ? (
         <div className="empty-chart">No entries in selected range.</div>
@@ -516,12 +524,16 @@ export function DailyHeatmap({ title, subtitle, dailyPoints }: DailyHeatmapProps
         </div>
       </div>
 
-      {selected && (
-        <div className="chart-tooltip-bar">
-          <strong>{selected.date}:</strong> {selected.caffeineMg} mg across {selected.drinks}{" "}
-          {selected.drinks === 1 ? "drink" : "drinks"}
-        </div>
-      )}
+      <div className={`chart-tooltip-bar ${selected ? "active" : "idle"}`}>
+        {selected ? (
+          <>
+            <strong>{selected.date}:</strong> {selected.caffeineMg} mg across {selected.drinks}{" "}
+            {selected.drinks === 1 ? "drink" : "drinks"}
+          </>
+        ) : (
+          <span>Hover or tap a day tile to inspect daily total</span>
+        )}
+      </div>
 
       {sliced.length === 0 ? (
         <div className="empty-chart">No days in selected range.</div>
@@ -590,12 +602,16 @@ export function LatestDrinkScatter({
         </div>
       </div>
 
-      {active && active.latestHour !== null && (
-        <div className="chart-tooltip-bar">
-          <strong>{active.date}:</strong> latest drink at {formatDecHour(active.latestHour)} (
-          {active.caffeineMg} mg total)
-        </div>
-      )}
+      <div className={`chart-tooltip-bar ${active && active.latestHour !== null ? "active" : "idle"}`}>
+        {active && active.latestHour !== null ? (
+          <>
+            <strong>{active.date}:</strong> latest drink at {formatDecHour(active.latestHour)} (
+            {active.caffeineMg} mg total)
+          </>
+        ) : (
+          <span>Hover or tap a dot to inspect that day&apos;s latest drink</span>
+        )}
+      </div>
 
       {activeDays.length === 0 ? (
         <div className="empty-chart">No drinks logged in selected range.</div>

@@ -505,6 +505,12 @@ select {
   text-align: left;
 }
 
+.combo-trigger-disabled {
+  border-color: var(--border);
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
 .combo-value {
   font-weight: 600;
   overflow: hidden;
@@ -1004,12 +1010,29 @@ select {
 }
 
 .chart-tooltip-bar {
-  background: rgba(12, 27, 23, 0.9);
-  border: 1px solid var(--border-pink);
+  background: rgba(12, 27, 23, 0.85);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 6px 10px;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.8rem;
   color: var(--text-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color 0.14s ease, color 0.14s ease;
+}
+
+.chart-tooltip-bar.active {
+  border-color: var(--border-pink);
+  color: var(--text-main);
+}
+
+.chart-tooltip-bar.idle {
+  color: var(--text-muted);
 }
 
 .chart-svg {

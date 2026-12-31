@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   computeActiveCaffeineCurve,
   computeDailyTrends,
@@ -9,6 +9,7 @@ import {
   computeTopFlavours,
   computeWeekdaySeries,
   filterEntries,
+  pickClosestYear,
   resolveDateBounds,
   type RangePreset,
 } from "../lib/analytics";
@@ -37,12 +38,28 @@ const CAT_FILTERS: Array<DrinkCategory | "All"> = [
 ];
 
 export function ExploreDataTab({ entries, years, loading }: ExploreDataTabProps) {
-  const defaultPreset: RangePreset =
-    years.length > 0 ? `year:${years[years.length - 1]}` : "all";
-  const [rangePreset, setRangePreset] = useState<RangePreset>(defaultPreset);
+  const userPickedRangeRef = useRef(false);
+  const [rangePreset, setRangePreset] = useState<RangePreset>(() => {
+    const closest = pickClosestYear(years);
+    return closest !== null ? `year:${closest}` : "all";
+  });
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<DrinkCategory | "All">("All");
+
+  // Once available years load from API, snap to the current/closest year if user hasn't picked one yet
+  useEffect(() => {
+    if (userPickedRangeRef.current) return;
+    const closest = pickClosestYear(years);
+    if (closest !== null) {
+      setRangePreset(`year:${closest}`);
+    }
+  }, [years]);
+
+  const selectRange = (preset: RangePreset) => {
+    userPickedRangeRef.current = true;
+    setRangePreset(preset);
+  };
 
   const bounds = useMemo(
     () => resolveDateBounds(entries, rangePreset, customStart, customEnd),
@@ -85,7 +102,7 @@ export function ExploreDataTab({ entries, years, loading }: ExploreDataTabProps)
                 key={p}
                 type="button"
                 className={`filter-pill ${rangePreset === p ? "active" : ""}`}
-                onClick={() => setRangePreset(p)}
+                onClick={() => selectRange(p)}
               >
                 {p.toUpperCase()}
               </button>
@@ -97,7 +114,7 @@ export function ExploreDataTab({ entries, years, loading }: ExploreDataTabProps)
                   key={y}
                   type="button"
                   className={`filter-pill ${rangePreset === key ? "active" : ""}`}
-                  onClick={() => setRangePreset(key)}
+                  onClick={() => selectRange(key)}
                 >
                   {y}
                 </button>
@@ -106,7 +123,7 @@ export function ExploreDataTab({ entries, years, loading }: ExploreDataTabProps)
             <button
               type="button"
               className={`filter-pill ${rangePreset === "all" ? "active" : ""}`}
-              onClick={() => setRangePreset("all")}
+              onClick={() => selectRange("all")}
             >
               All Time
             </button>
@@ -116,7 +133,7 @@ export function ExploreDataTab({ entries, years, loading }: ExploreDataTabProps)
               onClick={() => {
                 if (!customStart) setCustomStart(bounds.startIso);
                 if (!customEnd) setCustomEnd(bounds.endIso);
-                setRangePreset("custom");
+                selectRange("custom");
               }}
             >
               Custom
