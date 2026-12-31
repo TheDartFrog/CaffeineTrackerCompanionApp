@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#17322a"/>
+      <stop offset="100%" stop-color="#0d1c18"/>
+    </linearGradient>
+    <linearGradient id="drink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6b6cf"/>
+      <stop offset="48%" stop-color="#e597b7"/>
+      <stop offset="100%" stop-color="#2c5c4e"/>
+    </linearGradient>
+  </defs>
+  <!-- Full-bleed background for Android adaptive/maskable launcher icons -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g transform="translate(64, 68) scale(0.75)">
+    <path d="M142 128 L370 128 L338 394 Q334 420 308 420 L204 420 Q178 420 174 394 Z"
+          fill="#152b25" stroke="#63b59c" stroke-width="16" stroke-linejoin="round"/>
+    <path d="M162 216 Q210 202 256 216 Q302 230 350 216 L328 386 Q324 404 306 404 L206 404 Q188 404 184 386 Z"
+          fill="url(#drink)" opacity="0.95"/>
+    <path d="M158 212 Q208 194 256 210 Q304 226 354 210 Q348 188 310 190 Q282 178 248 190 Q204 176 164 196 Z"
+          fill="#ffe3ee" opacity="0.92"/>
+    <circle cx="218" cy="342" r="15" fill="#ffe7f1" opacity="0.78"/>
+    <circle cx="276" cy="306" r="20" fill="#ffe7f1" opacity="0.72"/>
+    <circle cx="236" cy="264" r="12" fill="#ffe7f1" opacity="0.82"/>
+    <circle cx="294" cy="252" r="10" fill="#ffe7f1" opacity="0.85"/>
+    <circle cx="256" cy="158" r="11" fill="#f6b6cf" opacity="0.9"/>
+    <circle cx="288" cy="134" r="8" fill="#7fd0b7" opacity="0.85"/>
+    <circle cx="222" cy="144" r="7" fill="#ffd4e5" opacity="0.82"/>
+  </g>
+</svg>

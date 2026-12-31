@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Soft cream-pink meniscus foam wave -->
+  <path d="M19.8 27 Q26 24 32 26.5 Q38 29 44.2 26.5 Q42.8 23.5 37.8 24 Q33 22 29 24 Q24 22.5 20.5 25 Z"
+        fill="#ffe6f0" opacity="0.92"/>
+  <!-- Crisp geometric glass outline & subtle highlight on top of rising bubbles -->
+  <path d="M18 15 L46 15 L42 50 Q41.5 53 38.5 53 L25.5 53 Q22.5 53 22 50 Z"
+        fill="none" stroke="#6fd4b8" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M21.5 20 L23.4 45" stroke="#b7e8d9" stroke-width="1.4" stroke-linecap="round" opacity="0.45"/>
+</svg>

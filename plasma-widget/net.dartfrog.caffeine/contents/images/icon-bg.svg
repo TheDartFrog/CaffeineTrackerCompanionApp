@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="tileBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#17322a"/>
+      <stop offset="100%" stop-color="#0d1c18"/>
+    </linearGradient>
+    <linearGradient id="liquidGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6b6cf"/>
+      <stop offset="58%" stop-color="#df8fb1"/>
+      <stop offset="100%" stop-color="#2b5a4d"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#tileBg)"/>
+  <!-- Glass interior -->
+  <path d="M18 15 L46 15 L42 50 Q41.5 53 38.5 53 L25.5 53 Q22.5 53 22 50 Z"
+        fill="#142d25"/>
+  <!-- Liquid body -->
+  <path d="M20.2 27.5 Q26 25 32 27.5 Q38 30 43.8 27.5 L40.8 48.8 Q40.3 50.8 38.2 50.8 L25.8 50.8 Q23.7 50.8 23.2 48.8 Z"
+        fill="url(#liquidGrad)" opacity="0.95"/>
+</svg>

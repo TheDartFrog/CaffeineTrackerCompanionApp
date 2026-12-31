@@ -76,7 +76,7 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: bubblesCheck
             Kirigami.FormData.label: i18n("Animation:")
-            text: i18n("Subtle rising fizz bubbles in widget header")
+            text: i18n("Animated rising fizz bubbles in taskbar icon & widget header")
         }
 
         RowLayout {

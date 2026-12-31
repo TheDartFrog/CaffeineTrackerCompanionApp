@@ -509,30 +509,178 @@ PlasmoidItem {
     compactRepresentation: MouseArea {
         id: compactRoot
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         onClicked: root.expanded = !root.expanded
 
-        Image {
-            anchors.fill: parent
-            anchors.margins: 2
-            source: Qt.resolvedUrl("../images/icon.svg")
-            sourceSize.width: 64
-            sourceSize.height: 64
-            fillMode: Image.PreserveAspectFit
-            smooth: true
-        }
+        Item {
+            id: iconCanvas
+            readonly property real s: Math.max(16, Math.min(parent.width, parent.height) - 2)
+            width: s
+            height: s
+            anchors.centerIn: parent
 
-        // Pending offline indicator dot
-        Rectangle {
-            visible: root.pendingQueue.length > 0
-            width: 10
-            height: 10
-            radius: 5
-            color: root.colPink
-            border.color: root.colBgDeep
-            border.width: 1.5
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: 2
+            // Layer 1: Dark green tile + pastel pink carbonated liquid body
+            Image {
+                anchors.fill: parent
+                source: Qt.resolvedUrl("../images/icon-bg.svg")
+                sourceSize.width: 96
+                sourceSize.height: 96
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+            }
+
+            // Layer 2: Live GPU-animated bubbles rising smoothly inside the liquid
+            Item {
+                id: liquidBubbleZone
+                x: iconCanvas.s * 0.34
+                y: iconCanvas.s * 0.40
+                width: iconCanvas.s * 0.32
+                height: iconCanvas.s * 0.39
+                clip: true
+
+                Repeater {
+                    model: [
+                        { xFrac: 0.22, sizeFrac: 0.068, delay: 0,    dur: 2100, drift:  0.04 },
+                        { xFrac: 0.62, sizeFrac: 0.082, delay: 550,  dur: 2500, drift: -0.05 },
+                        { xFrac: 0.40, sizeFrac: 0.058, delay: 1150, dur: 1900, drift:  0.03 },
+                        { xFrac: 0.74, sizeFrac: 0.062, delay: 1650, dur: 2300, drift: -0.04 }
+                    ]
+
+                    Rectangle {
+                        id: taskBubble
+                        readonly property real startX: liquidBubbleZone.width * modelData.xFrac
+                        readonly property real driftPx: iconCanvas.s * modelData.drift
+                        width: Math.max(2.2, iconCanvas.s * modelData.sizeFrac)
+                        height: width
+                        radius: width / 2
+                        x: startX
+                        y: liquidBubbleZone.height * (0.25 + index * 0.16)
+                        color: "#fff2f7"
+                        opacity: Plasmoid.configuration.showBubbles ? 0.85 : 0.75
+
+                        SequentialAnimation {
+                            running: Plasmoid.configuration.showBubbles
+                            loops: Animation.Infinite
+                            PauseAnimation { duration: modelData.delay }
+                            ParallelAnimation {
+                                NumberAnimation {
+                                    target: taskBubble
+                                    property: "y"
+                                    from: liquidBubbleZone.height + taskBubble.height
+                                    to: -taskBubble.height
+                                    duration: modelData.dur
+                                    easing.type: Easing.InOutQuad
+                                }
+                                SequentialAnimation {
+                                    NumberAnimation { target: taskBubble; property: "opacity"; from: 0.15; to: 0.92; duration: Math.round(modelData.dur * 0.25) }
+                                    NumberAnimation { target: taskBubble; property: "opacity"; from: 0.92; to: 0.85; duration: Math.round(modelData.dur * 0.55) }
+                                    NumberAnimation { target: taskBubble; property: "opacity"; from: 0.85; to: 0.0; duration: Math.round(modelData.dur * 0.20) }
+                                }
+                            }
+                        }
+
+                        SequentialAnimation on x {
+                            running: Plasmoid.configuration.showBubbles
+                            loops: Animation.Infinite
+                            NumberAnimation {
+                                from: taskBubble.startX - taskBubble.driftPx
+                                to: taskBubble.startX + taskBubble.driftPx
+                                duration: Math.round(modelData.dur * 0.5)
+                                easing.type: Easing.InOutSine
+                            }
+                            NumberAnimation {
+                                from: taskBubble.startX + taskBubble.driftPx
+                                to: taskBubble.startX - taskBubble.driftPx
+                                duration: Math.round(modelData.dur * 0.5)
+                                easing.type: Easing.InOutSine
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Layer 2b: Tiny fizzy pop bubbles rising gently above the foam into the rim
+            Item {
+                id: fizzPopZone
+                x: iconCanvas.s * 0.32
+                y: iconCanvas.s * 0.15
+                width: iconCanvas.s * 0.36
+                height: iconCanvas.s * 0.24
+                clip: true
+
+                Repeater {
+                    model: [
+                        { xFrac: 0.36, sizeFrac: 0.052, delay: 300,  dur: 2200, col: "#f6b6cf" },
+                        { xFrac: 0.68, sizeFrac: 0.044, delay: 1350, dur: 2600, col: "#6fd4b8" }
+                    ]
+
+                    Rectangle {
+                        id: popBubble
+                        width: Math.max(2.0, iconCanvas.s * modelData.sizeFrac)
+                        height: width
+                        radius: width / 2
+                        x: fizzPopZone.width * modelData.xFrac
+                        y: fizzPopZone.height * 0.55
+                        color: modelData.col
+                        opacity: Plasmoid.configuration.showBubbles ? 0.8 : 0.7
+
+                        SequentialAnimation {
+                            running: Plasmoid.configuration.showBubbles
+                            loops: Animation.Infinite
+                            PauseAnimation { duration: modelData.delay }
+                            ParallelAnimation {
+                                NumberAnimation {
+                                    target: popBubble
+                                    property: "y"
+                                    from: fizzPopZone.height
+                                    to: 0
+                                    duration: modelData.dur
+                                    easing.type: Easing.OutCubic
+                                }
+                                SequentialAnimation {
+                                    NumberAnimation { target: popBubble; property: "opacity"; from: 0.0; to: 0.95; duration: Math.round(modelData.dur * 0.25) }
+                                    NumberAnimation { target: popBubble; property: "opacity"; from: 0.95; to: 0.0; duration: Math.round(modelData.dur * 0.75) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Layer 3: Crisp foam meniscus + mint glass rim on top of bubbles
+            Image {
+                anchors.fill: parent
+                source: Qt.resolvedUrl("../images/icon-rim.svg")
+                sourceSize.width: 96
+                sourceSize.height: 96
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+            }
+
+            // Subtle pastel-pink hover glow frame
+            Rectangle {
+                anchors.fill: parent
+                radius: iconCanvas.s * 0.22
+                color: "transparent"
+                border.color: root.colPink
+                border.width: compactRoot.containsMouse ? 1.5 : 0
+                opacity: compactRoot.containsMouse ? 0.75 : 0
+                Behavior on opacity { NumberAnimation { duration: 140 } }
+            }
+
+            // Pending offline indicator dot
+            Rectangle {
+                visible: root.pendingQueue.length > 0
+                width: Math.max(8, iconCanvas.s * 0.22)
+                height: width
+                radius: width / 2
+                color: root.colPink
+                border.color: root.colBgDeep
+                border.width: 1.5
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 1
+            }
         }
     }
 
